@@ -163,7 +163,17 @@ export async function publishCommand(options: PublishOptions): Promise<void> {
       version: version!,
       platform: platform!,
       filePath: filePath!,
-      releaseNotes
+      releaseNotes,
+      enableCompression: true,
+      onProgress: (progress) => {
+        // Streaming upload progress with speed and ETA
+        spinner.text = `Uploading... ${progress.percentage}%`;
+        if (progress.speed && progress.eta) {
+          const speedMB = (progress.speed / 1024 / 1024).toFixed(1);
+          const etaSeconds = Math.round(progress.eta);
+          spinner.text += ` - ${speedMB}MB/s, ETA: ${etaSeconds}s`;
+        }
+      }
     });
 
     spinner.succeed(chalk.green('Upload queued successfully!'));

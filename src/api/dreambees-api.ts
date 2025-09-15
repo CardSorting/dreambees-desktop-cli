@@ -2,6 +2,11 @@ import axios, { AxiosInstance } from 'axios';
 import fs from 'fs-extra';
 import FormData from 'form-data';
 import path from 'path';
+import { createReadStream } from 'fs';
+import { createGzip } from 'zlib';
+import { Transform } from 'stream';
+import { EventEmitter } from 'events';
+import { UploadManager, UploadManagerConfig } from '../upload';
 
 export interface Account {
   id: string;
@@ -39,14 +44,35 @@ export interface UploadOptions {
   platform: string;
   filePath: string;
   releaseNotes?: string;
+  chunkSize?: number;
+  enableCompression?: boolean;
+  onProgress?: (progress: UploadProgress) => void;
 }
 
-export class DreamBeesAPI {
+export interface UploadProgress {
+  loaded: number;
+  total: number;
+  percentage: number;
+  chunkIndex?: number;
+  totalChunks?: number;
+  speed?: number;
+  eta?: number;
+}
+
+export interface ChunkUploadResult {
+  chunkIndex: number;
+  success: boolean;
+  error?: string;
+}
+
+export class DreamBeesAPI extends EventEmitter {
   private client: AxiosInstance;
   private apiKey: string;
   private baseURL: string;
+  private uploadManager: UploadManager;
 
   constructor(apiKey: string, baseURL?: string) {
+    super();
     this.apiKey = apiKey;
     this.baseURL = baseURL || process.env.DREAMBEES_API_URL || 'http://localhost:3000/api';
     this.client = axios.create({
@@ -58,7 +84,40 @@ export class DreamBeesAPI {
       timeout: 30000
     });
 
-    // Add response interceptor for error handling
+    // Initialize upload manager with streaming-optimized configuration
+    const uploadConfig: UploadManagerConfig = {
+      maxConcurrentUploads: 2,
+      maxWorkersPerUpload: 4, // Workers handle background tasks, not upload chunks
+      chunkSize: 5 * 1024 * 1024, // 5MB for internal processing only
+      retryAttempts: 3,
+      retryDelay: 2000,
+      enableCompression: true,
+      compressionLevel: 6,
+      bandwidthLimit: undefined // No bandwidth limit by default
+    };
+
+    this.uploadManager = new UploadManager(uploadConfig);
+    this.setupUploadManagerEvents();
+    this.setupErrorHandling();
+  }
+
+  private setupUploadManagerEvents(): void {
+    this.uploadManager.on('progress', (sessionId: string, progress: UploadProgress) => {
+      // Forward progress events to any listeners
+      this.emit('progress', sessionId, progress);
+    });
+
+    this.uploadManager.on('sessionCompleted', (session: any, result: UploadResult) => {
+      this.emit('uploadComplete', session, result);
+    });
+
+    this.uploadManager.on('sessionFailed', (session: any, error: Error) => {
+      this.emit('uploadFailed', session, error);
+    });
+  }
+
+  // Add response interceptor for error handling
+  private setupErrorHandling(): void {
     this.client.interceptors.response.use(
       (response) => response,
       (error) => {
@@ -99,7 +158,15 @@ export class DreamBeesAPI {
   }
 
   async uploadApp(options: UploadOptions): Promise<UploadResult> {
-    const { appName, version, platform, filePath, releaseNotes } = options;
+    const { 
+      appName, 
+      version, 
+      platform, 
+      filePath, 
+      releaseNotes,
+      enableCompression = true,
+      onProgress
+    } = options;
 
     // Validate file exists
     if (!await fs.pathExists(filePath)) {
@@ -116,36 +183,54 @@ export class DreamBeesAPI {
       throw new Error(`File too large: ${(fileSize / 1024 / 1024).toFixed(2)}MB (max: ${maxSize / 1024 / 1024}MB)`);
     }
 
-    // Create form data
-    const formData = new FormData();
-    formData.append('appName', appName);
-    formData.append('version', version);
-    formData.append('platform', platform);
-    formData.append('file', fs.createReadStream(filePath), {
-      filename: path.basename(filePath),
-      contentType: this.getContentType(filePath)
-    });
-
-    if (releaseNotes) {
-      formData.append('releaseNotes', releaseNotes);
+    // Set up progress callback if provided
+    if (onProgress) {
+      this.uploadManager.on('progress', (sessionId: string, progress: UploadProgress) => {
+        onProgress(progress);
+      });
     }
 
-    // Upload with progress tracking
-    const response = await this.client.post('/apps/upload', formData, {
-      headers: {
-        ...formData.getHeaders(),
-        'Content-Length': formData.getLengthSync()
-      },
-      onUploadProgress: (progressEvent) => {
-        if (progressEvent.total) {
-          const percentCompleted = Math.round((progressEvent.loaded * 100) / progressEvent.total);
-          process.stdout.write(`\rUploading... ${percentCompleted}%`);
-        }
-      }
+    // Use the advanced upload manager
+    return this.uploadManager.uploadFile({
+      appName,
+      version,
+      platform,
+      filePath,
+      releaseNotes,
+      enableCompression,
+      onProgress
     });
-
-    return response.data;
   }
+
+  // Advanced upload management methods
+  getUploadManager(): UploadManager {
+    return this.uploadManager;
+  }
+
+  async pauseUpload(sessionId: string): Promise<void> {
+    return this.uploadManager.pauseSession(sessionId);
+  }
+
+  async resumeUpload(sessionId: string): Promise<void> {
+    return this.uploadManager.resumeSession(sessionId);
+  }
+
+  async cancelUpload(sessionId: string): Promise<void> {
+    return this.uploadManager.cancelSession(sessionId);
+  }
+
+  getUploadSessions() {
+    return this.uploadManager.getSessions();
+  }
+
+  getUploadSession(sessionId: string) {
+    return this.uploadManager.getSession(sessionId);
+  }
+
+  async shutdown(): Promise<void> {
+    await this.uploadManager.shutdown();
+  }
+
 
   async deleteApp(appName: string): Promise<void> {
     await this.client.delete(`/apps/${appName}`);
