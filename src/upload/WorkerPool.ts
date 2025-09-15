@@ -1,7 +1,7 @@
 import { EventEmitter } from 'events';
 import { Worker } from 'worker_threads';
-import path from 'path';
-import os from 'os';
+import * as path from 'path';
+import * as os from 'os';
 import { WorkerInfo, WorkerTask } from './types';
 
 export class WorkerPool extends EventEmitter {

@@ -3,8 +3,8 @@ import { createReadStream, createWriteStream } from 'fs';
 import { createGzip, createGunzip } from 'zlib';
 import { Transform, PassThrough, pipeline } from 'stream';
 import { promisify } from 'util';
-import fs from 'fs-extra';
-import path from 'path';
+import * as fs from 'fs-extra';
+import * as path from 'path';
 import { StreamConfig, StreamSession } from './types';
 
 const pipelineAsync = promisify(pipeline);
@@ -74,7 +74,7 @@ export class StreamManager extends EventEmitter {
     if (session.config.enableCompression) {
       compressionStream = createGzip({ 
         level: session.config.compressionLevel,
-        chunkSize: session.config.chunkSize
+        chunkSize: session.config.bufferSize
       });
     }
 
@@ -120,7 +120,7 @@ export class StreamManager extends EventEmitter {
     session.isPaused = true;
     
     // Pause all streams
-    for (const stream of session.streams.values()) {
+    for (const stream of Array.from(session.streams.values())) {
       if (stream.pause) {
         stream.pause();
       }
@@ -136,7 +136,7 @@ export class StreamManager extends EventEmitter {
     session.isPaused = false;
     
     // Resume all streams
-    for (const stream of session.streams.values()) {
+    for (const stream of Array.from(session.streams.values())) {
       if (stream.resume) {
         stream.resume();
       }
@@ -150,7 +150,7 @@ export class StreamManager extends EventEmitter {
     if (!session) return;
 
     // Destroy all streams
-    for (const stream of session.streams.values()) {
+    for (const stream of Array.from(session.streams.values())) {
       if (stream.destroy) {
         stream.destroy();
       }

@@ -36,8 +36,8 @@ export class UploadCoordinator extends EventEmitter {
         },
         streams: [],
         workers: [],
-        completedChunks: 0,
-        totalChunks: 0
+        completedStreams: 0,
+        totalStreams: 0
       };
 
       this.activeUploads.set(uploadId, uploadContext);

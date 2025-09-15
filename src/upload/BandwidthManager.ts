@@ -67,27 +67,27 @@ export class BandwidthManager extends EventEmitter {
   }
 
   private throttleChunk(chunk: Buffer, callback: Function): void {
-    const chunkSize = chunk.length;
+    const dataSize = chunk.length;
     
-    if (chunkSize <= this.tokenBucket) {
+    if (dataSize <= this.tokenBucket) {
       // We have enough tokens, send immediately
-      this.tokenBucket -= chunkSize;
-      this.currentBandwidth += chunkSize;
+      this.tokenBucket -= dataSize;
+      this.currentBandwidth += dataSize;
       callback(null, chunk);
     } else {
       // Need to wait for more tokens
-      const delay = this.calculateDelay(chunkSize);
+      const delay = this.calculateDelay(dataSize);
       
       setTimeout(() => {
-        this.tokenBucket -= chunkSize;
-        this.currentBandwidth += chunkSize;
+        this.tokenBucket -= dataSize;
+        this.currentBandwidth += dataSize;
         callback(null, chunk);
       }, delay);
     }
   }
 
-  private calculateDelay(chunkSize: number): number {
-    const tokensNeeded = chunkSize - this.tokenBucket;
+  private calculateDelay(dataSize: number): number {
+    const tokensNeeded = dataSize - this.tokenBucket;
     const timeToWait = (tokensNeeded / this.maxBandwidth) * 1000; // Convert to milliseconds
     return Math.max(0, timeToWait);
   }

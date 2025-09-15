@@ -23,7 +23,7 @@ export interface UploadSession {
 export interface UploadManagerConfig {
   maxConcurrentUploads: number;
   maxWorkersPerUpload: number; // Workers for background tasks (hashing, validation, compression)
-  chunkSize: number; // Internal processing chunk size, not upload chunks
+  bufferSize: number; // Internal processing buffer size
   retryAttempts: number;
   retryDelay: number;
   bandwidthLimit?: number; // bytes per second
@@ -32,7 +32,7 @@ export interface UploadManagerConfig {
 }
 
 export interface StreamConfig {
-  chunkSize: number;
+  bufferSize: number;
   enableCompression: boolean;
   compressionLevel: number;
 }
@@ -71,7 +71,7 @@ export interface WorkerTask {
 export interface CoordinationConfig {
   maxConcurrentUploads: number;
   maxWorkersPerUpload: number;
-  chunkSize: number;
+  bufferSize: number;
   retryAttempts: number;
   retryDelay: number;
   enableCompression: boolean;

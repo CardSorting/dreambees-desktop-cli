@@ -1,7 +1,7 @@
 import axios, { AxiosInstance } from 'axios';
-import fs from 'fs-extra';
+import * as fs from 'fs-extra';
 import FormData from 'form-data';
-import path from 'path';
+import * as path from 'path';
 import { createReadStream } from 'fs';
 import { createGzip } from 'zlib';
 import { Transform } from 'stream';
@@ -44,7 +44,7 @@ export interface UploadOptions {
   platform: string;
   filePath: string;
   releaseNotes?: string;
-  chunkSize?: number;
+  bufferSize?: number;
   enableCompression?: boolean;
   onProgress?: (progress: UploadProgress) => void;
 }
@@ -53,14 +53,14 @@ export interface UploadProgress {
   loaded: number;
   total: number;
   percentage: number;
-  chunkIndex?: number;
-  totalChunks?: number;
+  streamIndex?: number;
+  totalStreams?: number;
   speed?: number;
   eta?: number;
 }
 
-export interface ChunkUploadResult {
-  chunkIndex: number;
+export interface StreamUploadResult {
+  streamIndex: number;
   success: boolean;
   error?: string;
 }
@@ -87,8 +87,8 @@ export class DreamBeesAPI extends EventEmitter {
     // Initialize upload manager with streaming-optimized configuration
     const uploadConfig: UploadManagerConfig = {
       maxConcurrentUploads: 2,
-      maxWorkersPerUpload: 4, // Workers handle background tasks, not upload chunks
-      chunkSize: 5 * 1024 * 1024, // 5MB for internal processing only
+      maxWorkersPerUpload: 4, // Workers handle background tasks
+      bufferSize: 5 * 1024 * 1024, // 5MB for internal processing only
       retryAttempts: 3,
       retryDelay: 2000,
       enableCompression: true,

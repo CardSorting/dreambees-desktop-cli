@@ -25,8 +25,8 @@ export class UploadManager extends EventEmitter {
     
     this.config = {
       maxConcurrentUploads: 3,
-      maxWorkersPerUpload: 4, // Workers for background tasks, not upload chunks
-      chunkSize: 5 * 1024 * 1024, // 5MB for internal processing only
+      maxWorkersPerUpload: 4, // Workers for background tasks
+      bufferSize: 5 * 1024 * 1024, // 5MB for internal processing only
       retryAttempts: 3,
       retryDelay: 1000,
       enableCompression: true,
@@ -114,7 +114,7 @@ export class UploadManager extends EventEmitter {
 
       // Initialize stream manager for this session
       await this.streamManager.initializeSession(session.id, session.filePath, {
-        chunkSize: this.config.chunkSize,
+        bufferSize: this.config.bufferSize,
         enableCompression: this.config.enableCompression,
         compressionLevel: this.config.compressionLevel
       });
@@ -190,7 +190,7 @@ export class UploadManager extends EventEmitter {
 
   private handleWorkerComplete(workerId: string, result: any): void {
     // Find session using this worker
-    for (const session of this.sessions.values()) {
+    for (const session of Array.from(this.sessions.values())) {
       if (session.workers.includes(workerId)) {
         this.emit('workerComplete', session.id, workerId, result);
         break;
@@ -200,7 +200,7 @@ export class UploadManager extends EventEmitter {
 
   private handleWorkerError(workerId: string, error: Error): void {
     // Find session using this worker
-    for (const session of this.sessions.values()) {
+    for (const session of Array.from(this.sessions.values())) {
       if (session.workers.includes(workerId)) {
         this.emit('workerError', session.id, workerId, error);
         break;
@@ -281,7 +281,7 @@ export class UploadManager extends EventEmitter {
 
   async shutdown(): Promise<void> {
     // Cancel all active sessions
-    for (const session of this.sessions.values()) {
+    for (const session of Array.from(this.sessions.values())) {
       if (session.status === 'active' || session.status === 'pending') {
         await this.cancelSession(session.id);
       }

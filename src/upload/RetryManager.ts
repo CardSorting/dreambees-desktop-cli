@@ -153,7 +153,7 @@ export class RetryManager extends EventEmitter {
 
   clearAllRetries(): void {
     // Clear all timers
-    for (const timer of this.retryTimers.values()) {
+    for (const timer of Array.from(this.retryTimers.values())) {
       clearTimeout(timer);
     }
     
